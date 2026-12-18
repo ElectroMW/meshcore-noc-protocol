@@ -1,0 +1,26 @@
+{
+  "schemas": [
+    {
+      "id": 0,
+      "status": "reserved"
+    },
+    {
+      "id": 1,
+      "status": "assigned",
+      "initial_version": 1,
+      "name": "jhuebert’s MeshCore firmware",
+      "maintainer": "jhuebert",
+      "implementation_url": "https://github.com/jhuebert/MeshCore/tree/repeater-filter",
+      "description": "Packet-filter rules."
+    },
+    {
+      "id": 2,
+      "status": "assigned",
+      "initial_version": 1,
+      "name": "Beds, Bucks and Northants (BBN Brew)",
+      "maintainer": "ElectroMW",
+      "implementation_url": "https://github.com/ElectroMW/MeshCore/tree/bbn-brew",
+      "description": "Based on jhuebert’s packet filter, with Dale Ruane’s spam-model controls."
+    }
+  ]
+}
