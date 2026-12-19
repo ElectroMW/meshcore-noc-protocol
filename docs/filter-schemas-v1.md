@@ -45,27 +45,74 @@ All values in the encoding column are hexadecimal.
 | --- | --- | --- |
 | Flood requests | `12` | Drop forwarded flood requests and anonymous requests |
 | Flood adverts | `13` | Drop forwarded flooded adverts |
-| Extended drop rule | `E0 <length> <id> <fields...>` | Drop eligible group text that matches all fields |
-| Clear a rule | `E2 01 <id>` | Clear the sender's rule with that ID in this schema |
+| Extended group text rule | `E0 <length> <id> <fields...>` | Drop eligible group text matching a channel selector and any supplied predicates |
+| Clear a rule | `E2 01 <id>` | Clear the sending publisher's rule with that ID in this schema |
+| Flood packet rule | `E3 <length> <id> <fields...>` | Drop eligible flooded packets matching the supplied type mask and optional predicates |
 
 The fixed profiles use their opcode as their rule ID. An extended rule ID
-can be `01` through `DF` except `12` and `13`. The length in an extended rule
+can be `01` through `DF` except `12` and `13`. The length in `E0` and `E3`
 counts all bytes after the length byte, including the rule ID. Each field
-is encoded as `<tag> <length> <value>`. The rule needs tag `01` and at least
-one other tag. A tag can appear once per rule. Each rule ID can appear once
-across the matching target blocks of a part.
+is encoded as `<tag> <length> <value>`. A tag can appear once per rule.
+Each rule ID can appear once across the matching target blocks of a part.
+An unsupported or malformed field rejects the matching part.
 
-| Tag | Value |
-| --- | --- |
-| `01` | One or more distinct channel aliases from the table below |
-| `02` | Pattern matched against the displayed sender name |
-| `03` | Pattern matched against the message text |
-| `04` | Nonzero throttle interval in seconds, encoded as a little-endian unsigned 16-bit value. At most one matching message per interval is forwarded |
-| `05` | Inclusive minimum and maximum hop counts as two bytes. Maximum `FF` means unbounded |
+| Tag | Records | Value |
+| --- | --- | --- |
+| `01` | E0 | One or more distinct channel aliases from the table below |
+| `02` | E0 | Pattern matched against the displayed sender name |
+| `03` | E0 | Pattern matched against the message text |
+| `04` | E0, E3 | Nonzero throttle interval in seconds, as an unsigned little-endian 16-bit value |
+| `05` | E0, E3 | Inclusive minimum and maximum hop counts as two bytes. Bounds are 0 through 64. Maximum `FF` means unbounded |
+| `06` | E0, E3 | One raw on-air channel-tag byte. Requires local opt-in |
+| `07` | E0 | One exact local filter channel name, UTF-8 without a terminator, 1 to 15 bytes in the reference build |
+| `08` | E3 | Nonzero 16-bit payload-type mask, little-endian. Bit n selects raw payload type n |
+| `09` | E3 | One full 32-byte verified advert-origin public key |
+| `0A` | E3 | Empty value. Give each verified advert origin its own throttle budget |
 
-The pattern fields use the installed packet filter's pattern language and
-size limits. Sender patterns match displayed names. They do not authenticate
-the message author.
+### Group text
+
+E0 requires exactly one channel selector from tags `01`, `06` and `07`.
+Alias- and name-based rules also require a sender pattern, text pattern,
+throttle or hop range. Names and aliases match through the locally
+configured channel key. An unconfigured name or alias matches no traffic.
+Sender patterns match the displayed name and do not authenticate the
+message author.
+
+Tag `06` can match flooded group text without a channel key. When combined
+with a sender or text pattern, the receiver still needs to decrypt the
+packet before it can evaluate that pattern. All channels sharing the same
+on-air tag can match. Enable hash-based feed rules with `noc chanhash on`
+on the USB serial console. With opt-in off, a matching part carrying a
+channel-tag rule is rejected and existing channel-tag rules are inactive.
+
+### Flood packets
+
+E3 requires tag `08` and matches only flood routes. For example, `81 00`
+selects ordinary and anonymous requests, `10 00` selects adverts,
+`04 00` selects `TXT_MSG`, and `00 03` selects path and trace. Bits
+12–14 can select raw types that the local firmware does not classify.
+A rule only acts on packets the firmware makes available for forwarding.
+The relay cannot distinguish room-server and companion traffic from the
+`TXT_MSG` type alone.
+
+The channel-tag predicate `06` can be used in E3 only with a mask confined
+to group text, Group Data, or both. An advert-origin predicate `09` requires
+an advert-only mask. The repeater matches the full key after its ordinary
+advert signature verification. This does not identify the origin of a
+transit request or direct message.
+
+A throttle admits the first matching packet and suppresses excess matches
+during the interval. The default budget is shared by all matches for that
+rule. An E3 advert-only rule with `0A 00` and tag `04` instead uses a
+budget per verified origin. Tag `09` and `0A` are mutually exclusive.
+The reference firmware shares 16 live origin budgets across the feed
+rules. When that table is full, new origin budgets wait for an entry to
+expire. Renewal of an identical active rule keeps its current budget.
+Subsequent filter and routing checks still apply to admitted packets.
+
+A fresh NOC packet with a valid signature from an enrolled publisher is
+exempt from feed drop rules. Local rules and stock forwarding checks
+still apply.
 
 ## Channel aliases
 

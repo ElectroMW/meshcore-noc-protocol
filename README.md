@@ -16,7 +16,9 @@ The protocol release version identifies this specification. On the wire, the one
 The target blocks occupy up to 102 bytes of the 173-byte application payload.
 The feed header uses 7 bytes and the signature uses 64 bytes. The schema
 defines how revisions change policy and how aliases resolve. Each implementation
-chooses its storage limits.
+chooses its storage limits. The packet-filter schema guide defines exact channel names,
+opt-in raw channel tags, flood payload and hop predicates, and authenticated
+advert-origin controls.
 
 ## Request a schema ID
 
