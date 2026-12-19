@@ -6,8 +6,9 @@ apply to the rule bytes inside a NOC target block.
 
 ## Revisions, renewal and clears
 
-A revision is the UTC Unix issue time in seconds. All parts of a revision
-carry that same value. A newer revision updates the records it carries.
+A revision is a strictly increasing, nonzero value for each publisher. A
+publisher can use UTC Unix seconds as long as it keeps values increasing.
+All parts of a revision carry the same value. A newer revision updates the records it carries.
 The repeater keeps existing records that it does not receive again until
 their original deadlines. A publisher can therefore send its full desired
 set at each refresh, and a repeater that misses a part keeps the previous
@@ -16,17 +17,18 @@ lease for the rules in that part.
 A filter rule is identified at the receiver by the publisher's full public
 key, schema ID and rule ID. An assertion with the same identity adds or
 replaces the rule and renews its lease. A clear removes that rule immediately.
-The default lease ends one hour after issue. The reference receiver permits
-up to 60 seconds of publisher clock lead and caps the remaining lease at one
-hour from receipt. A valid clock is required to accept updates. Expiry is
-tracked on a monotonic clock after receipt.
+Each accepted assertion starts a one-hour lease from receipt in the
+reference firmware. Expiry is measured with repeater uptime, so the
+repeater can accept updates with an unset wall clock.
 
 Matching blocks in each part are checked as one transaction. A malformed
 rule or insufficient capacity rejects the matching updates in that part.
 Parts can apply independently in any arrival order within a revision. The
-reference receiver rejects an older revision once it accepts a newer one
-from the same publisher. Active rules and replay tracking are RAM-only in
-the reference firmware. A reboot clears them.
+reference receiver rejects older revisions and duplicate part indexes.
+It saves the newest accepted revision per publisher before applying rules.
+A reboot clears active rules and the part bitmap. The next update must
+have a higher revision than the saved checkpoint. Before the first
+checkpoint, a previously signed part may still be accepted.
 
 ## Capacity and local policy
 
