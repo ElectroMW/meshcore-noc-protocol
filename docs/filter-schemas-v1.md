@@ -71,13 +71,18 @@ the message author.
 
 | Alias | Local filter channel name |
 | --- | --- |
-| `01` | `#local` |
-| `02` | `#weather` |
-| `03` | `#test` |
-| `04` | `#wardriving` |
+| `01` | `Public` |
+| `02` | `#test` |
+| `03` | `#wardriving` |
+| `04` | `#ping` |
+| `05` | `#bot` |
+| `06` | `#testing` |
+| `07` | `#weather` |
 
 An alias selects the channel with this exact name in the repeater's local
-filter channel configuration. Install the corresponding channel key before
+filter channel configuration. `Public` is the built-in MeshCore channel.
+A separately configured `#public` hashtag does not match alias `01`.
+Install the corresponding channel key before
 using content filtering, for example with `filter chan add #test` in the
 reference firmware. A rule matches a channel only when the message was
 successfully decrypted with that configured key. An unconfigured alias
