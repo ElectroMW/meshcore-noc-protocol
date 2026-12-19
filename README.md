@@ -8,7 +8,6 @@ NOC is a firmware-agnostic protocol for sending signed, targeted traffic-control
 - [Complete packet diagram (PNG)](docs/NOC%20protocol%201.0.png)
 - [Schema ID registry](schema-ids.json)
 - [Packet-filter schemas 01 and 02, version 01](docs/filter-schemas-v1.md)
-- [Publisher handback and firmware revisions](docs/publisher-handoff.md)
 
 The MeshCore binding carries NOC in Group Data under pilot application ID `0xFFB7`. A publisher signs each packet part with its MeshCore identity key. Subscribers can apply an update to everyone on the feed, a named group such as `bbn-repeaters`, or a repeater selected by a public-key prefix or full key. Each part of a multipart update can be verified and applied independently.
 
