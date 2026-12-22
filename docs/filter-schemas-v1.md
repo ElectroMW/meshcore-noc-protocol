@@ -70,15 +70,26 @@ An unsupported or malformed field rejects the matching part.
 | `08` | E3 | Nonzero 16-bit payload-type mask, little-endian. Bit n selects raw payload type n |
 | `09` | E3 | One full 32-byte verified advert-origin public key |
 | `0A` | E3 | Empty value. Give each verified advert origin its own throttle budget |
+| `0B` | E0, E3 | Prefix of the first relay in a flooded path, 1 to 3 bytes in on-air order |
+
+The entry-relay field `0B` requires at least one recorded hop and a path
+hash at least as wide as the prefix. It is combined with the rule's other
+predicates. It matches the reported route, which does not authenticate the
+relay. Older receivers reject a part if a target block that matches them
+contains this field. Send such rules in separate parts when publishing to a
+mixed fleet.
 
 ### Group text
 
 E0 requires exactly one channel selector from tags `01`, `06` and `07`.
 Alias- and name-based rules also require a sender pattern, text pattern,
-throttle or hop range. Names and aliases match through the locally
+throttle, hop range or entry relay. Names and aliases match through the locally
 configured channel key. An unconfigured name or alias matches no traffic.
 Sender patterns match the displayed name and do not authenticate the
 message author.
+
+For everyone, rule `36` drops Public group text whose first relay starts
+with `08 7F`. The complete target block is `00 0A E0 08 36 01 01 01 0B 02 08 7F`.
 
 Tag `06` can match flooded group text without a channel key. When combined
 with a sender or text pattern, the receiver still needs to decrypt the
