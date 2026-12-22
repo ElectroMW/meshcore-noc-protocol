@@ -17,9 +17,9 @@ lease for the rules in that part.
 A filter rule is identified at the receiver by the publisher's full public
 key, schema ID and rule ID. An assertion with the same identity adds or
 replaces the rule and renews its lease. A clear removes that rule immediately.
-Each accepted assertion starts a one-hour lease from receipt in the
-reference firmware. Expiry is measured with repeater uptime, so the
-repeater can accept updates with an unset wall clock.
+Each accepted filter assertion starts a lease from receipt. The default
+is one hour. The lease field can set it to 15 minutes through 24 hours.
+Expiry uses repeater uptime, so an unset wall clock is fine.
 
 Matching blocks in each part are checked as one transaction. A malformed
 rule or insufficient capacity rejects the matching updates in that part.
@@ -36,8 +36,20 @@ The NOC transport sets no rule-table size. In the reference firmware, local
 rules have their own table, with 32 slots in the default build. NOC uses a
 separate RAM table with eight slots in the schema-01-only firmware and 16
 shared slots in the firmware supporting both schemas. Any enrolled publisher
-can use available feed slots. Local rules are evaluated first. Spam mode and
-threshold use separate per-publisher leases.
+can use available feed slots. An admin rule is evaluated first and its
+decision is final. Feed rules are scanned by ascending order, then by
+ascending rule ID. Further ties use the publisher key in byte order, then
+the schema ID. The default order is `80`, including fixed profiles.
+
+A feed forward only exempts the packet from later feed rules from the same
+publisher, including rules in the other schema. Another publisher can still
+drop it. The forward leaves the owner's spam scorer, advert limiter,
+forwarding pause and routing limits in force. In schema 02, spam mode and
+threshold leases require the owner's separate local opt-in.
+
+A fresh NOC packet with a valid signature from an enrolled publisher is
+exempt from feed drop rules. Local rules and stock forwarding checks
+still apply.
 
 ## Filter records
 
@@ -47,16 +59,25 @@ All values in the encoding column are hexadecimal.
 | --- | --- | --- |
 | Flood requests | `12` | Drop forwarded flood requests and anonymous requests |
 | Flood adverts | `13` | Drop forwarded flooded adverts |
-| Extended group text rule | `E0 <length> <id> <fields...>` | Drop eligible group text matching a channel selector and any supplied predicates |
+| Extended group text rule | `E0 <length> <id> <fields...>` | Apply the action to eligible group text matching a channel selector and all supplied predicates |
 | Clear a rule | `E2 01 <id>` | Clear the sending publisher's rule with that ID in this schema |
-| Flood packet rule | `E3 <length> <id> <fields...>` | Drop eligible flooded packets matching the supplied type mask and optional predicates |
+| Flood packet rule | `E3 <length> <id> <fields...>` | Apply the action to eligible flooded packets matching the type mask and all supplied predicates |
 
 The fixed profiles use their opcode as their rule ID. An extended rule ID
 can be `01` through `DF` except `12` and `13`. The length in `E0` and `E3`
 counts all bytes after the length byte, including the rule ID. Each field
 is encoded as `<tag> <length> <value>`. A tag can appear once per rule.
 Each rule ID can appear once across the matching target blocks of a part.
-An unsupported or malformed field rejects the matching part.
+An unsupported TLV or reserved action skips that rule and removes any
+previous version of the same rule from this publisher and schema. The rest
+of the part can still apply. A receiver that lacks a field's matcher uses
+the same behavior. Invalid lengths, repeated tags and invalid values in
+known fields reject the part before applying any updates.
+
+Record types `E4` through `EF` are reserved for records framed as
+`<type> <length> <body>`. Receivers skip these records by length. Since
+their body is opaque, skipping one does not remove a rule. A record that
+extends past its target block rejects the part.
 
 | Tag | Records | Value |
 | --- | --- | --- |
@@ -71,20 +92,36 @@ An unsupported or malformed field rejects the matching part.
 | `09` | E3 | One full 32-byte verified advert-origin public key |
 | `0A` | E3 | Empty value. Give each verified advert origin its own throttle budget |
 | `0B` | E0, E3 | Prefix of the first relay in a flooded path, 1 to 3 bytes in on-air order |
+| `0C` | E0, E3 | Action byte. `00` drop (default), `01` forward. Other values skip the rule |
+| `0D` | E0, E3 | Order byte, lowest first. Default `80` |
+| `0E` | E0, E3 | Flood path chain. One flags byte followed by 1–4 adjacent entries, each encoded as a length of 1–3 and that many bytes in on-air order |
+| `0F` | E0, E3 | Inclusive minimum and maximum payload lengths, one byte each. Maximum `FF` means unbounded |
+| `10` | E0, E3 | Comma-separated canonical region names, 1–31 bytes in UTF-8. Use `unscoped` for an unscoped flood. Unknown names match nothing |
+| `11` | E0, E3 | Nonzero path-width mask. Bits 0, 1 and 2 select 1-, 2- and 3-byte hashes. Other bits must be zero |
+| `12` | E0 | Exact displayed sender name, 1–31 bytes in UTF-8. Matches case-sensitively after folding look-alike letters, as with `srcname=` |
+| `13` | E3 | Node role `01` source, `02` destination or `03` either. Follow with 1–8 node prefixes, each encoded as a length of 1–4 and that many bytes |
+| `14` | E0, E3 | Lease byte in 15-minute units, `01`–`60`. Default `04` (one hour) |
 
 The entry-relay field `0B` requires at least one recorded hop and a path
 hash at least as wide as the prefix. It is combined with the rule's other
 predicates. It matches the reported route, which does not authenticate the
-relay. Older receivers reject a part if a target block that matches them
-contains this field. Send such rules in separate parts when publishing to a
-mixed fleet.
+relay. For `0E`, flag bit 0 anchors the chain to the first entry and bit 1
+anchors it to the last. With neither flag, the chain may occur anywhere.
+All other flag bits must be zero. The path hash must cover the longest
+entry. Use at most one of `0B` and `0E`. If `11` is also present, the
+allowed widths must overlap the widths required by the path predicate.
+
+Builds from before the independent-rule skip change reject matching parts
+that contain a field they do not implement. Send newer fields in separate
+parts if those builds are still subscribed.
 
 ### Group text
 
 E0 requires exactly one channel selector from tags `01`, `06` and `07`.
-Alias- and name-based rules also require a sender pattern, text pattern,
-throttle, hop range or entry relay. Names and aliases match through the locally
-configured channel key. An unconfigured name or alias matches no traffic.
+Alias- and name-based rules also require a sender or text pattern,
+throttle, hop range, entry relay, path chain, payload length, region,
+path width or exact sender name. Tags `02` and `12` are mutually exclusive.
+Names and aliases match through the locally configured channel key. An unconfigured name or alias matches no traffic.
 Sender patterns match the displayed name and do not authenticate the
 message author.
 
@@ -95,7 +132,8 @@ Tag `06` can match flooded group text without a channel key. When combined
 with a sender or text pattern, the receiver still needs to decrypt the
 packet before it can evaluate that pattern. All channels sharing the same
 on-air tag can match. Enable hash-based feed rules with `noc chanhash on`
-on the USB serial console. With opt-in off, a matching part carrying a
+over USB or through an authenticated admin CLI session on supported
+firmware. With opt-in off, a matching part carrying a
 channel-tag rule is rejected and existing channel-tag rules are inactive.
 
 ### Flood packets
@@ -106,7 +144,12 @@ selects ordinary and anonymous requests, `10 00` selects adverts,
 12–14 can select raw types that the local firmware does not classify.
 A rule only acts on packets the firmware makes available for forwarding.
 The relay cannot distinguish room-server and companion traffic from the
-`TXT_MSG` type alone.
+`TXT_MSG` type alone. Node matching uses the same on-air fields as
+`src=`, `dst=` and `peer=`. Adverts and anonymous requests carry a
+source key. Other supported packet types expose only a one-byte address,
+even if the rule specifies a longer node prefix. This is a traffic
+selector. Use `09` for a verified full advert-origin key. Tags `06`
+and `13` are mutually exclusive.
 
 The channel-tag predicate `06` can be used in E3 only with a mask confined
 to group text, Group Data, or both. An advert-origin predicate `09` requires
@@ -122,10 +165,20 @@ The reference firmware shares 16 live origin budgets across the feed
 rules. When that table is full, new origin budgets wait for an entry to
 expire. Renewal of an identical active rule keeps its current budget.
 Subsequent filter and routing checks still apply to admitted packets.
+Forward rules cannot use either throttle field (`04` or `0A`).
+Changing only order or lease preserves hit counters and throttle budgets.
 
-A fresh NOC packet with a valid signature from an enrolled publisher is
-exempt from feed drop rules. Local rules and stock forwarding checks
-still apply.
+## Worked target blocks
+
+| Effect | Complete target block |
+| --- | --- |
+| Drop Public text with adjacent relays starting `ED` then `C3`, anywhere on the path | `00 0D E0 0B 38 01 01 01 0E 05 00 01 ED 01 C3` |
+| Exempt the exact displayed name Alice on Public from later rules by this publisher, order `10` | `00 13 E0 11 37 01 01 01 12 05 41 6C 69 63 65 0C 01 01 0D 01 10` |
+| Drop 48-byte group text on on-air channel tag `AA`, with local channel-tag opt-in | `00 0A E0 08 39 06 01 AA 0F 02 30 30` |
+| Drop flooded adverts whose origin key starts `A1 B2 C3 D4` | `00 0F E3 0D 3A 08 02 10 00 13 06 01 04 A1 B2 C3 D4` |
+
+The BBN Brew development firmware supports all of these fields. Builds
+with older filter engines skip rules with `12` or `13`.
 
 ## Channel aliases
 
