@@ -13,6 +13,8 @@ The MeshCore binding carries NOC in Group Data under pilot application ID `0xFFB
 
 The protocol release version identifies this specification. On the wire, the one-byte schema ID and one-byte schema version tell the receiver how to read the rule records. The [registry](schema-ids.json) is the source of truth for schema allocations. Schema IDs belong to NOC and are distinct from MeshCore Group Data application IDs.
 
+Within a schema ID, versions are additive. Use a new schema ID if an extension changes how existing bytes are read or changes their meaning. A schema defines how readers skip extensions they do not understand, so one newer part can still carry rules for older receivers.
+
 The target blocks occupy up to 102 bytes of the 173-byte application payload.
 The feed header uses 7 bytes and the signature uses 64 bytes. The schema
 defines how revisions change policy and how aliases resolve. Each implementation

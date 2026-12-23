@@ -4,6 +4,30 @@ Schema `01` defines packet-filter rules. Schema `02` accepts those same
 rules and adds spam mode and threshold controls. These schema definitions
 apply to the rule bytes inside a NOC target block.
 
+## Schema compatibility
+
+The schema ID is the compatibility boundary. Versions `01` through `FF`
+are valid for these schemas, and version `00` is reserved. A receiver
+accepts any nonzero version of a schema ID it implements. A newer schema
+version may add length-delimited fields or records while preserving the
+framing, validation rules and meaning of existing fields and records.
+Use a new schema ID for incompatible changes.
+
+Send a single part at the schema version it uses. Older compatible
+receivers apply the rules they understand, skip a whole rule with an
+unsupported field and skip future records in the reserved `E4`–`EF`
+range by length. A rule that depends on a new condition must carry that
+condition in its own record. Do not put a restriction in a separate
+extension record and assume an older receiver will enforce it. Retain
+any required fallback as a separate rule and check how it combines with
+the newer rule on receivers that apply both.
+
+The schema version does not change rule identity or replay tracking.
+A newer version can renew or clear a rule from an earlier version of
+the same schema, subject to the usual revision checks below. Firmware
+with the earlier exact-version check requires one update before it can
+ingest versions beyond `01`.
+
 ## Revisions, renewal and clears
 
 A revision is a strictly increasing, nonzero value for each publisher. A
