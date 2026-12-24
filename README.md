@@ -2,12 +2,15 @@
 
 NOC is a firmware-agnostic protocol for sending signed, targeted traffic-control instructions over MeshCore. Versioned schemas let implementations define their own filtering rules and controls. Other meshes can reuse the protocol with their own transport binding.
 
-## Protocol v1.0.0
+## Protocol v1.1.0
 
 - [Packet diagram and worked CLI examples (PDF)](docs/NOC%20protocol%201.0.pdf)
 - [Complete packet diagram (PNG)](docs/NOC%20protocol%201.0.png)
 - [Schema ID registry](schema-ids.json)
 - [Packet-filter schemas 01 and 02, version 01](docs/filter-schemas-v1.md)
+
+The packet diagram covers the common wire format. The filter schema guide
+defines the rule fields, lease options and extension handling for this release.
 
 The MeshCore binding carries NOC in Group Data under pilot application ID `0xFFB7`. A publisher signs each packet part with its MeshCore identity key. Subscribers can apply an update to everyone on the feed, a named group such as `bbn-repeaters`, or a repeater selected by a public-key prefix or full key. Each part of a multipart update can be verified and applied independently.
 
