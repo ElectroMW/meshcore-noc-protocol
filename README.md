@@ -7,7 +7,7 @@ NOC is a firmware-agnostic protocol for sending signed, targeted traffic-control
 - [Packet diagram and worked CLI examples (PDF)](docs/NOC%20protocol%201.0.pdf)
 - [Complete packet diagram (PNG)](docs/NOC%20protocol%201.0.png)
 - [Schema ID registry](schema-ids.json)
-- [Packet-filter schemas 01 and 02, version 01](docs/filter-schemas-v1.md)
+- [Packet-filter schemas 01 and 02, versions 01 and 02](docs/filter-schemas-v1.md)
 
 The packet diagram covers the common wire format. The filter schema guide
 defines the rule fields, lease options and extension handling for this release.

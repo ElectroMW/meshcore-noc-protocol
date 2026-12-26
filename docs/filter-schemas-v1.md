@@ -1,8 +1,12 @@
-# Packet-filter schemas 01 and 02, version 01
+# Packet-filter schemas 01 and 02, versions 01 and 02
 
 Schema `01` defines packet-filter rules. Schema `02` accepts those same
 rules and adds spam mode and threshold controls. These schema definitions
 apply to the rule bytes inside a NOC target block.
+
+Schema version `02` adds fields `15` through `18`. Use version `02`
+when publishing any of those fields. The schema IDs and NOC packet framing
+stay the same.
 
 ## Schema compatibility
 
@@ -125,6 +129,10 @@ extends past its target block rejects the part.
 | `12` | E0 | Exact displayed sender name, 1–31 bytes in UTF-8. Matches case-sensitively after folding look-alike letters, as with `srcname=` |
 | `13` | E3 | Node role `01` source, `02` destination or `03` either. Follow with 1–8 node prefixes, each encoded as a length of 1–4 and that many bytes |
 | `14` | E0, E3 | Lease byte in 15-minute units, `01`–`60`. Default `04` (one hour) |
+| `15` | E0 | Empty value. In shadow only, count otherwise-matching messages from unfamiliar display names |
+| `16` | E0 | One mode byte followed by 1–63 literal text bytes. Mode `01` contains and `02` starts with |
+| `17` | E0 | One to four exact display names, each preceded by its byte length. Up to 31 bytes total, lengths included |
+| `18` | E0, E3 | Two bytes in 15-minute units. Extension after a drop, then maximum lifetime from receipt of the signed assertion |
 
 The entry-relay field `0B` requires at least one recorded hop and a path
 hash at least as wide as the prefix. It is combined with the rule's other
@@ -144,7 +152,9 @@ parts if those builds are still subscribed.
 E0 requires exactly one channel selector from tags `01`, `06` and `07`.
 Alias- and name-based rules also require a sender or text pattern,
 throttle, hop range, entry relay, path chain, payload length, region,
-path width or exact sender name. Tags `02` and `12` are mutually exclusive.
+path width, exact sender name, literal text, exact-name list or shadow
+unfamiliar-name condition. Tags `02`, `12` and `17` are mutually exclusive.
+Tags `03` and `16` are mutually exclusive.
 Names and aliases match through the locally configured channel key. An unconfigured name or alias matches no traffic.
 Sender patterns match the displayed name and do not authenticate the
 message author.
@@ -191,6 +201,39 @@ expire. Renewal of an identical active rule keeps its current budget.
 Subsequent filter and routing checks still apply to admitted packets.
 Forward rules cannot use either throttle field (`04` or `0A`).
 Changing only order or lease preserves hit counters and throttle budgets.
+
+### Schema version 02 behavior
+
+Literal text and lists compare case-sensitive bytes from decrypted group text.
+NUL bytes are invalid in either field. Literal text has no regex operators.
+Exact-name lists compare the display name as sent, with no look-alike folding.
+A channel-tag rule with any of the new content predicates requires a channel
+key to decrypt the message.
+
+The unfamiliar-name field `15` counts a shadow match before the message can
+train the local scorer. Missing names and unavailable or warming-up scorer
+memory skip the match. The rule does not forward or drop anything itself.
+Combining it with a forward action, probability, a throttle or self-renewal
+is invalid. The counter counts matches that reach the rule in normal order.
+Display names do not identify the author.
+
+Self-renewal `18` is optional and applies only to drop rules. Both values
+are nonzero and the extension and initial lease each fit within the maximum
+lifetime, which is at most 24 hours. A drop updates expiry to the later of
+the current expiry and the time of the drop plus the extension, capped at
+the receipt time of the latest accepted signed assertion plus the maximum
+lifetime. An expired rule cannot renew. A signed clear takes effect
+immediately. A newer signed assertion starts a new lifetime. Duplicate
+packets discarded by normal receive handling and packets admitted by the
+rule's throttle do not renew the lease.
+
+Examples of complete target blocks using schema version `02`.
+
+| Effect | Bytes |
+| --- | --- |
+| Drop Public group text containing the literal `BEACON` | `00 0F E0 0D 35 01 01 01 16 07 01 42 45 41 43 4F 4E` |
+| Count unfamiliar names on Public through first relay `08`, without changing forwarding | `00 0B E0 09 36 01 01 01 0B 01 08 15 00` |
+| Drop flooded requests for 15 minutes, extend 15 minutes after a drop, and stop after one hour | `00 0E E3 0C 37 08 02 01 00 14 01 01 18 02 01 04` |
 
 ## Worked target blocks
 
