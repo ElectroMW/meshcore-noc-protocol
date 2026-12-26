@@ -49,6 +49,15 @@ Each accepted filter assertion starts a lease from receipt. The default
 is one hour. The lease field can set it to 15 minutes through 24 hours.
 Expiry uses repeater uptime, so an unset wall clock is fine.
 
+One exception applies to self-renewing rules (field `18`, schema version `02`).
+When an assertion repeats an active rule with the same identity and the same
+rule body, including the same renewal and maximum values, the lease becomes the
+later of the rule's current expiry and the lease the assertion would start,
+capped at the rule's renewal deadline. Order and lease values are not part of
+that comparison. Any other change to the rule restarts the lease from receipt.
+A refresh therefore never shortens a lease that drops have already extended.
+Rules without field `18` always restart from receipt.
+
 Matching blocks in each part are checked as one transaction. A malformed
 rule or insufficient capacity rejects the matching updates in that part.
 Parts can apply independently in any arrival order within a revision. The
@@ -223,7 +232,9 @@ lifetime, which is at most 24 hours. A drop updates expiry to the later of
 the current expiry and the time of the drop plus the extension, capped at
 the receipt time of the latest accepted signed assertion plus the maximum
 lifetime. An expired rule cannot renew. A signed clear takes effect
-immediately. A newer signed assertion starts a new lifetime. Duplicate
+immediately. A newer signed assertion restarts the maximum lifetime from its
+receipt. For an unchanged active rule, expiry is kept if it is later than the
+refresh's own lease, as described under revisions and renewal. Duplicate
 packets discarded by normal receive handling and packets admitted by the
 rule's throttle do not renew the lease.
 
