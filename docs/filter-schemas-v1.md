@@ -62,8 +62,9 @@ that comparison. Any other change to the rule restarts the lease from receipt.
 A refresh therefore never shortens a lease that drops have already extended.
 Rules without field `18` always restart from receipt.
 
-Matching blocks in each part are checked as one transaction. A malformed
-rule or insufficient capacity rejects the matching updates in that part.
+Each part is applied as one transaction. A part whose framing is malformed, or
+whose rules do not fit in the table, is refused and nothing in it applies. A
+rule that is merely left out (see "Filter records") does not fail the part.
 Parts can apply independently in any arrival order within a revision. The
 reference receiver rejects older revisions and duplicate part indexes.
 It saves the newest accepted revision per publisher before applying rules.
@@ -116,12 +117,16 @@ A receiver sorts what it finds into three outcomes.
   length past the end of its rule, a record length past its block, bytes left
   over, a rule ID that is not allowed or is used twice in the part, a record
   that is not a rule, a clear or an `E4`–`EF` record, a spam record (`E1`) with
-  a new length, a value outside its range or a schema other than `02`. A part is
-  also refused when its rules that do apply do not fit in the table.
+  a new length, a mode or threshold outside its range (this applies to `E1`
+  only; for every other field a bad value leaves out the rule) or a schema other
+  than `02`. A part is also refused when its rules that do apply do not fit in the table.
   It also happens when a rule that would be left out has an action (`0C`)
   other than `00`, because that may be a let-through and a block beside it
-  would then stop more than was signed. Keep a block and its let-throughs in the
-  same part.
+  would then stop more than was signed. The check covers one part: the receiver
+  does not look at other parts. A part that holds only let-throughs is valid, and
+  a publisher can send let-throughs first, in parts without blocks. Each rule
+  applies, or is left out, on its own, and the refusal applies only to a part
+  that holds a let-through the build cannot accept.
 - **Rule left out.** Anything else wrong or new inside one rule: a field tag
   the build does not know, a length, value or combination it does not accept,
   a field it cannot match (for example `12` in firmware whose filter has no
@@ -195,8 +200,20 @@ throttle, hop range, entry relay, path chain, payload length, region,
 path width, exact sender name, literal text, exact-name list or shadow
 unfamiliar-name condition. Tags `02`, `12` and `17` are mutually exclusive.
 Tags `03` and `16` are mutually exclusive.
-Names and aliases match through the locally configured channel key. An unconfigured name or alias matches no traffic.
-Sender patterns match the displayed name and do not authenticate the
+Aliases match through the locally configured channel key, and an unconfigured alias matches no traffic.
+A `07` name that starts with `#` and has at least one more byte matches by a key worked out from its
+exact bytes, whatever its length (2 to 31 bytes in all), as long as the owner has
+not stored a channel of the same name. If they have, their key is used. This holds for names of 15 bytes or
+fewer as well as for 16 to 31. A name that does not start with `#` needs the owner's stored channel and
+matches nothing without it. A rule that learns names (`15`, or `1B` with who `01`) acts only on
+channels the owner stores, so a derived key never serves it.
+Patterns `02` and `03` are the packet filter's `sender=` and `text=` patterns: top-level `|` alternation
+(no groups, `(` and `)` are ordinary characters), at most 8 alternatives, none empty. `02` is 1 to 31 bytes
+and `03` is 1 to 63 bytes, with no `00` byte. Each alternative is compiled by the filter's small regex
+engine, which allows at most 29 symbols (each `^`, `$`, `.`, `*`, `+`, `?`, escape pair, character class
+or literal byte is one) and a shared 39 bytes for the contents of all its character classes, counting one
+extra byte per class and per backslash inside one. The engine's limit is in bytes, not in a number of
+classes. A pattern over any limit leaves out the rule. Sender patterns match the displayed name and do not authenticate the
 message author.
 
 For everyone, rule `36` drops Public group text whose first relay starts
@@ -207,8 +224,10 @@ with a sender or text pattern, the receiver still needs to decrypt the
 packet before it can evaluate that pattern. All channels sharing the same
 on-air tag can match. Enable hash-based feed rules with `noc chanhash on`
 over USB or through an authenticated admin CLI session on supported
-firmware. With opt-in off, a matching part carrying a
-channel-tag rule is rejected and existing channel-tag rules are inactive.
+firmware. With opt-in off, a rule carrying a channel tag is left out and any
+earlier version of it is removed; the rest of the part applies. If that rule's
+action (`0C`) is other than `00`, the whole part is refused, as for any rule
+left out that may be a let-through.
 
 ### Flood packets
 
@@ -301,7 +320,9 @@ none, never matches. It needs no key. The same string twice is accepted.
 Requires `06`, a drop action, and none of `01`, `02`, `03`, `07`, `09`, `0A`,
 `12`, `13`, `15`, `16`, `17`, `1A`, `1E` or `1B` with who `01`. In an E3 rule
 the mask must be group text, Group Data or both. May carry `04`, `05`, `0B`,
-`0E`, `0F`, `10`, `11`, `14`, `18`, `1D` and, in an E3 rule, `08`.
+`0E`, `0F`, `10`, `11`, `14`, `18`, `1D`, the order `0D`, `1B` with who `00`
+(which needs `04`, as `1B` always does) and, in an E3 rule, `08` and `1C` with
+value `01`. `1A` may carry the same list.
 
 **Not readable here (`1A`).** Matches only a group message with whole blocks
 that no key the repeater holds authenticates: the keys it stores, the keys of
@@ -474,3 +495,6 @@ are outside this record.
   schema `01` builds. Adds the older-builds table.
 - Earlier text: schema versions `01` and `02`, refresh keeps a renewed lease,
   additive filtering and renewal fields.
+- Second pass. Clarifies the three outcomes, the receiver's slot budget, `07`
+  names, pattern limits for `02` and `03`, what `19` and `1A` may carry, and
+  let-throughs sent in their own parts.
